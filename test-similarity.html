@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>유사도 테스트</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 p-8">
+    <div class="max-w-4xl mx-auto">
+        <h1 class="text-3xl font-bold mb-6">예시 프롬프트 유사도 테스트</h1>
+        
+        <div class="bg-white rounded-lg shadow p-6 mb-6">
+            <h2 class="text-xl font-bold mb-4">챌린지 #1 - 공문서 분류기</h2>
+            
+            <div class="mb-4">
+                <h3 class="font-bold text-green-600 mb-2">예시 프롬프트:</h3>
+                <textarea id="examplePrompt" class="w-full p-3 border rounded" rows="8" readonly>다음 공문을 긴급/일반/참고로 분류하고 JSON 형식으로 출력해주세요.
+
+예시:
+공문: "내일 오전 9시까지 안전점검 결과 제출 요망"
+출력: {"category": "긴급", "priority": 9}
+
+공문: "2024학년도 1학기 학사일정 안내"
+출력: {"category": "일반", "priority": 5}
+
+이제 분류해주세요:
+공문: [공문 내용]
+출력:</textarea>
+            </div>
+            
+            <div class="mb-4">
+                <h3 class="font-bold text-blue-600 mb-2">사용자가 제출한 프롬프트:</h3>
+                <textarea id="userPrompt" class="w-full p-3 border rounded" rows="8" placeholder="여기에 예시 프롬프트를 복사해서 붙여넣으세요..."></textarea>
+            </div>
+            
+            <button onclick="testSimilarity()" class="px-6 py-3 bg-blue-600 text-white rounded hover:bg-blue-700">
+                유사도 계산하기
+            </button>
+        </div>
+        
+        <div id="result" class="bg-white rounded-lg shadow p-6 hidden">
+            <h2 class="text-xl font-bold mb-4">결과</h2>
+            <div id="resultContent"></div>
+        </div>
+    </div>
+
+    <script src="js/challenge-data.js"></script>
+    <script>
+        function calculateSimilarity(text1, text2) {
+            // Normalize texts: remove extra whitespace, newlines, and convert to lowercase
+            const normalize = (text) => {
+                return text
+                    .toLowerCase()
+                    .replace(/\n+/g, ' ')
+                    .replace(/\s+/g, ' ')
+                    .trim();
+            };
+            
+            const t1 = normalize(text1);
+            const t2 = normalize(text2);
+            
+            console.log('원본 1 길이:', text1.length);
+            console.log('원본 2 길이:', text2.length);
+            console.log('정규화 1 길이:', t1.length);
+            console.log('정규화 2 길이:', t2.length);
+            
+            // If texts are exactly the same or very close
+            if (t1 === t2) {
+                console.log('완전 일치!');
+                return 1.0;
+            }
+            
+            // Check length similarity
+            const lengthDiff = Math.abs(t1.length - t2.length);
+            const maxLength = Math.max(t1.length, t2.length);
+            const lengthSimilarity = 1 - (lengthDiff / maxLength);
+            console.log('길이 유사도:', lengthSimilarity, '차이:', lengthDiff);
+            
+            // Calculate word-level similarity
+            const words1 = t1.split(' ').filter(w => w.length > 1);
+            const words2 = t2.split(' ').filter(w => w.length > 1);
+            
+            const commonWords = words1.filter(w => w.length > 2 && words2.includes(w));
+            const wordSimilarity = commonWords.length / Math.max(words1.length, words2.length);
+            console.log('단어 유사도:', wordSimilarity, '공통 단어:', commonWords.length, '/', Math.max(words1.length, words2.length));
+            
+            // Check if one text contains a significant portion of the other
+            let containsSimilarity = 0;
+            if (t1.length > 50 && t2.length > 50) {
+                const start1 = t1.substring(0, Math.min(100, t1.length));
+                const start2 = t2.substring(0, Math.min(100, t2.length));
+                
+                if (start1 === start2) {
+                    containsSimilarity = 0.9;
+                    console.log('시작 부분 일치!');
+                } else if (t1.includes(start2) || t2.includes(start1)) {
+                    containsSimilarity = 0.9;
+                    console.log('시작 부분 포함!');
+                } else {
+                    const mid1 = t1.substring(Math.floor(t1.length / 3), Math.floor(t1.length * 2 / 3));
+                    const mid2 = t2.substring(Math.floor(t2.length / 3), Math.floor(t2.length * 2 / 3));
+                    if (mid1.length > 30 && mid2.length > 30 && (t1.includes(mid2) || t2.includes(mid1))) {
+                        containsSimilarity = 0.85;
+                        console.log('중간 부분 포함!');
+                    }
+                }
+            }
+            console.log('포함 유사도:', containsSimilarity);
+            
+            const finalSimilarity = Math.max(wordSimilarity, containsSimilarity, lengthSimilarity * wordSimilarity);
+            console.log('최종 유사도:', finalSimilarity);
+            
+            return finalSimilarity;
+        }
+        
+        function testSimilarity() {
+            const example = document.getElementById('examplePrompt').value;
+            const user = document.getElementById('userPrompt').value;
+            
+            if (!user.trim()) {
+                alert('사용자 프롬프트를 입력해주세요!');
+                return;
+            }
+            
+            console.clear();
+            console.log('=== 유사도 계산 시작 ===');
+            
+            const similarity = calculateSimilarity(user, example);
+            
+            const resultDiv = document.getElementById('result');
+            const contentDiv = document.getElementById('resultContent');
+            
+            const isExample = similarity > 0.7;
+            
+            contentDiv.innerHTML = `
+                <div class="space-y-4">
+                    <div class="p-4 ${isExample ? 'bg-green-50 border-green-300' : 'bg-red-50 border-red-300'} border rounded">
+                        <h3 class="font-bold text-lg mb-2">유사도: ${(similarity * 100).toFixed(2)}%</h3>
+                        <p class="text-sm">임계값: 70% (0.7)</p>
+                    </div>
+                    
+                    <div class="p-4 bg-blue-50 border border-blue-300 rounded">
+                        <h3 class="font-bold mb-2">판정 결과:</h3>
+                        <p class="text-lg ${isExample ? 'text-green-600' : 'text-red-600'} font-bold">
+                            ${isExample ? '✅ 예시 프롬프트로 인식 → 95점 이상 부여' : '❌ 일반 프롬프트로 인식 → 일반 평가'}
+                        </p>
+                    </div>
+                    
+                    <div class="p-4 bg-gray-50 border border-gray-300 rounded">
+                        <h3 class="font-bold mb-2">상세 정보 (콘솔 확인):</h3>
+                        <ul class="text-sm space-y-1">
+                            <li>• F12 또는 개발자 도구를 열어 콘솔을 확인하세요</li>
+                            <li>• 길이 유사도, 단어 유사도, 포함 유사도를 확인할 수 있습니다</li>
+                        </ul>
+                    </div>
+                    
+                    ${!isExample ? `
+                    <div class="p-4 bg-yellow-50 border border-yellow-300 rounded">
+                        <h3 class="font-bold mb-2 text-yellow-800">⚠️ 문제 발견!</h3>
+                        <p class="text-sm text-yellow-700">
+                            예시 프롬프트를 그대로 복사했는데도 인식되지 않았습니다. 
+                            공백, 줄바꿈, 특수문자 등을 확인해보세요.
+                        </p>
+                    </div>
+                    ` : ''}
+                </div>
+            `;
+            
+            resultDiv.classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
